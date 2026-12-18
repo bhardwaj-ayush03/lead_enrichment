@@ -1,0 +1,135 @@
+from __future__ import annotations
+
+import logging
+import os
+from dataclasses import dataclass
+from urllib.parse import urlparse
+
+import instructor
+from dotenv import load_dotenv
+from openai import AsyncOpenAI
+
+from .cleaner import CleanedPage
+from .schema import LLMExtraction, Usage
+
+load_dotenv()
+log = logging.getLogger(__name__)
+
+# USD per 1M tokens (input, output). Approximate, verify against the provider's pricing page.
+PRICE_PER_M = {"groq": (0.59, 0.79), "openrouter": (0.0, 0.0)}  # openrouter: free-tier model
+
+SYSTEM_PROMPT = """You extract structured company intelligence from website content.
+Rules:
+- Use ONLY the provided content. Never use outside knowledge.
+- If something is not present, return an empty list or a short honest answer. Never invent.
+- overview: exactly 2 sentences on what the company does.
+- icp: who the product is built for, e.g. "Developers building backend applications".
+- contacts: only email addresses that appear in the content.
+- team: only people explicitly named with a role. Include linkedin_url only if it appears in the provided LinkedIn list and clearly belongs to that person (match by name in the URL).
+- confidence: 0.0 to 1.0. Lower it when pages are missing, content is thin, or team/contacts were not found."""
+
+
+@dataclass
+class Provider:
+    name: str
+    base_url: str
+    api_key: str
+    model: str
+
+
+def get_providers() -> list[Provider]:
+    """Primary first, fallback second. Providers without a key are skipped."""
+    providers: list[Provider] = []
+    if key := os.getenv("GROQ_API_KEY"):
+        providers.append(Provider(
+            "groq", "https://api.groq.com/openai/v1", key,
+            os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
+        ))
+    if key := os.getenv("OPENROUTER_API_KEY"):
+        providers.append(Provider(
+            "openrouter", "https://openrouter.ai/api/v1", key,
+            os.getenv("OPENROUTER_MODEL", "google/gemma-4-31b-it:free"),
+        ))
+    return providers
+
+
+def build_context(domain: str, pages: list[CleanedPage], max_chars: int = 28_000) -> str:
+    emails = sorted({e for p in pages for e in p.emails})
+    li_people = sorted({u for p in pages for u in p.linkedin_people})
+    li_company = sorted({u for p in pages for u in p.linkedin_company})
+
+    parts = [
+        f"Company domain: {domain}",
+        f"Emails found in links/text: {emails or 'none'}",
+        f"LinkedIn company pages found: {li_company or 'none'}",
+        f"LinkedIn personal profiles found: {li_people or 'none'}",
+    ]
+    per_page = max_chars // max(len(pages), 1)
+    for p in pages:
+        parts.append(
+            f"\n=== PAGE: {p.url} ===\nTitle: {p.title}\n"
+            f"Meta description: {p.meta_description}\n{p.markdown[:per_page]}"
+        )
+    return "\n".join(parts)
+
+
+def _li_key(url: str) -> str:
+    return urlparse(url).path.rstrip("/").lower()
+
+
+def _ground(data: LLMExtraction, context: str, known_people: set[str]) -> LLMExtraction:
+    """Drop anything the model produced that isn't actually in the source content."""
+    ctx = context.lower()
+    data.contacts = [e for e in data.contacts if str(e).lower() in ctx]
+    known = {_li_key(u) for u in known_people}
+    for m in data.team:
+        if m.linkedin_url and _li_key(m.linkedin_url) not in known:
+            m.linkedin_url = None
+    return data
+
+
+async def extract(
+    domain: str, pages: list[CleanedPage], max_retries: int = 2
+) -> tuple[LLMExtraction | None, Usage, list[str]]:
+    """Try each provider in order. Never raises; returns (data, usage, errors)."""
+    errors: list[str] = []
+    providers = get_providers()
+    if not providers:
+        return None, Usage(), ["no LLM API keys configured"]
+    if not pages:
+        return None, Usage(), ["no pages to extract from"]
+
+    context = build_context(domain, pages)
+    known_people = {u for p in pages for u in p.linkedin_people}
+
+    for prov in providers:
+        client = instructor.from_openai(
+            AsyncOpenAI(base_url=prov.base_url, api_key=prov.api_key),
+            mode=instructor.Mode.JSON,  # JSON mode works across Groq and OpenRouter models
+        )
+        try:
+            data, raw = await client.chat.completions.create_with_completion(
+                model=prov.model,
+                response_model=LLMExtraction,
+                max_retries=max_retries,  # re-asks the model with the validation error
+                temperature=0,
+                messages=[
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": context},
+                ],
+            )
+            u = getattr(raw, "usage", None)
+            pt = getattr(u, "prompt_tokens", 0) or 0
+            ct = getattr(u, "completion_tokens", 0) or 0
+            pin, pout = PRICE_PER_M.get(prov.name, (0.0, 0.0))
+            usage = Usage(
+                prompt_tokens=pt,
+                completion_tokens=ct,
+                estimated_cost_usd=round((pt * pin + ct * pout) / 1_000_000, 6),
+            )
+            return _ground(data, context, known_people), usage, errors
+        except Exception as e:  # rate limit, bad JSON after retries, network, etc.
+            errors.append(f"{prov.name}: {type(e).__name__}: {str(e)[:160]}")
+            log.warning("extraction failed on %s, trying next provider", prov.name)
+
+    return None, Usage(), errors
