@@ -1,19 +1,17 @@
 from __future__ import annotations
 
 import asyncio
-import logging
-from .search import add_linkedin, find_leaders, search_enabled
-from .schema import Usage
+
 from .browser import BrowserSession
 from .cleaner import clean
 from .discovery import discover
 from .extractor import extract
-from .schema import DomainResult, LLMExtraction, Status
-
-log = logging.getLogger(__name__)
+from .schema import DomainResult, LLMExtraction, Status, Usage
+from .search import add_linkedin, find_leaders, search_enabled
 
 
 def normalize_domain(raw: str) -> str:
+    """Strip the HTTP scheme and path from a domain input."""
     d = raw.strip().lower().removeprefix("https://").removeprefix("http://")
     return d.split("/")[0]
 
@@ -31,12 +29,14 @@ def blend_confidence(data: LLMExtraction, pages_ok: int, pages_total: int) -> fl
     fetched = pages_ok / pages_total if pages_total else 0.0
     return round(0.4 * data.confidence + 0.3 * fetched + 0.3 * completeness, 2)
 
+
 def _add_usage(a: Usage, b: Usage) -> Usage:
     return Usage(
         prompt_tokens=a.prompt_tokens + b.prompt_tokens,
         completion_tokens=a.completion_tokens + b.completion_tokens,
         estimated_cost_usd=round(a.estimated_cost_usd + b.estimated_cost_usd, 6),
     )
+
 
 async def process_domain(domain: str, session: BrowserSession, max_pages: int = 5) -> DomainResult:
     """Full pipeline for one domain. Never raises: every failure ends up in result.errors."""

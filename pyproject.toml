@@ -1,7 +1,7 @@
 [project]
 name = "lead-enrichment"
 version = "0.1.0"
-description = "Add your description here"
+description = "Enrich company domains with public contacts, leadership and company profiles using Playwright and structured LLM extraction."
 readme = "README.md"
 authors = [
     { name = "Ayush Bhardwaj", email = "ayushbh48@gmail.com" }
@@ -22,7 +22,7 @@ dependencies = [
 ]
 
 [project.scripts]
-lead-enrichment = "lead_enrichment:main"
+enrich = "enricher.main:main"
 
 [build-system]
 requires = ["uv_build>=0.13.9,<0.14.0"]
@@ -34,3 +34,14 @@ dev = [
     "pytest-asyncio>=1.5.0",
     "ruff>=0.17.8",
 ]
+
+[tool.uv.build-backend]
+module-name = "enricher"
+
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP"]

@@ -1,23 +1,29 @@
 from __future__ import annotations
-import re
+
+import asyncio
 import logging
 import os
+import re
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
 import instructor
 from dotenv import load_dotenv
 from openai import AsyncOpenAI
+from pydantic import BaseModel
 
 from .cleaner import CleanedPage
 from .schema import LLMExtraction, Usage
-import asyncio
 
 load_dotenv()
 log = logging.getLogger(__name__)
 
-# USD per 1M tokens (input, output). Approximate, verify against the provider's pricing page.
-PRICE_PER_M = {"groq": (0.59, 0.79), "openrouter": (0.0, 0.0)}  # openrouter: free-tier model
+DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
+DEFAULT_OPENROUTER_MODEL = "google/gemma-4-31b-it:free"
+
+# USD per million tokens (input, cached input, output).
+# https://console.groq.com/docs/model/openai/gpt-oss-120b
+PRICE_PER_M = {("groq", DEFAULT_GROQ_MODEL): (0.33, 0.17, 0.71)}
 LEADERSHIP_PATHS = ("about", "team", "company", "leadership", "founders", "people", "management")
 EXEC_TITLE_RE = re.compile(r"\b(co-?founder|founder|ceo|cto|coo|cfo|chief|president)\b", re.I)
 
@@ -28,6 +34,7 @@ def _on_leadership_page(name: str, pages: list[CleanedPage]) -> bool:
         n in p.markdown.lower() and any(k in urlparse(p.url).path.lower() for k in LEADERSHIP_PATHS)
         for p in pages
     )
+
 
 SYSTEM_PROMPT = """You extract structured company intelligence from website content.
 Rules:
@@ -53,19 +60,28 @@ def get_providers() -> list[Provider]:
     """Primary first, fallback second. Providers without a key are skipped."""
     providers: list[Provider] = []
     if key := os.getenv("GROQ_API_KEY"):
-        providers.append(Provider(
-            "groq", "https://api.groq.com/openai/v1", key,
-            os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
-        ))
+        providers.append(
+            Provider(
+                "groq",
+                "https://api.groq.com/openai/v1",
+                key,
+                os.getenv("GROQ_MODEL") or DEFAULT_GROQ_MODEL,
+            )
+        )
     if key := os.getenv("OPENROUTER_API_KEY"):
-        providers.append(Provider(
-            "openrouter", "https://openrouter.ai/api/v1", key,
-            os.getenv("OPENROUTER_MODEL", "google/gemma-4-31b-it:free"),
-        ))
+        providers.append(
+            Provider(
+                "openrouter",
+                "https://openrouter.ai/api/v1",
+                key,
+                os.getenv("OPENROUTER_MODEL") or DEFAULT_OPENROUTER_MODEL,
+            )
+        )
     return providers
 
 
 def build_context(domain: str, pages: list[CleanedPage], max_chars: int = 28_000) -> str:
+    """Combine page signals and budget the Markdown across pages."""
     emails = sorted({e for p in pages for e in p.emails})
     li_people = sorted({u for p in pages for u in p.linkedin_people})
     li_company = sorted({u for p in pages for u in p.linkedin_company})
@@ -88,6 +104,7 @@ def build_context(domain: str, pages: list[CleanedPage], max_chars: int = 28_000
 def _li_key(url: str) -> str:
     return urlparse(url).path.rstrip("/").lower()
 
+
 def _ground(
     data: LLMExtraction, context: str, known_people: set[str], domain: str, pages: list[CleanedPage]
 ) -> LLMExtraction:
@@ -97,11 +114,12 @@ def _ground(
 
     brand = re.sub(r"[^a-z0-9]", "", domain.split(".")[0].lower())
     data.team = [
-        m for m in data.team
-        if brand in re.sub(r"[^a-z0-9]", "", m.employer.lower())          # model says they work here
+        m
+        for m in data.team
+        if brand in re.sub(r"[^a-z0-9]", "", m.employer.lower())  # model says they work here
         and (
-            _on_leadership_page(m.name, pages)                            # appears on an about/team page
-            or EXEC_TITLE_RE.search(m.title or "")                        # or is clearly a founder/C-level
+            _on_leadership_page(m.name, pages)  # appears on an about/team page
+            or EXEC_TITLE_RE.search(m.title or "")  # or is clearly a founder/C-level
         )
     ]
 
@@ -110,6 +128,7 @@ def _ground(
         if m.linkedin_url and _li_key(m.linkedin_url) not in known:
             m.linkedin_url = None
     return data
+
 
 _LLM_LOCK = asyncio.Semaphore(1)  # serialize LLM calls to stay under tokens-per-minute limits
 
@@ -121,7 +140,20 @@ def _retry_after(msg: str, default: float = 20.0) -> float:
     return min(float(m.group(1) or 0) * 60 + float(m.group(2)) + 1, 60.0)
 
 
-async def _complete(response_model, system: str, user: str, max_retries: int = 2):
+def _estimate_cost(provider: Provider, prompt: int, completion: int, cached: int) -> float:
+    if provider.name == "openrouter" and provider.model.endswith(":free"):
+        return 0.0
+    rates = PRICE_PER_M.get((provider.name, provider.model))
+    if rates is None:
+        log.warning("No pricing for %s/%s, recording zero cost", provider.name, provider.model)
+        return 0.0
+    pin, pcached, pout = rates
+    return round(((prompt - cached) * pin + cached * pcached + completion * pout) / 1_000_000, 6)
+
+
+async def _complete[T: BaseModel](
+    response_model: type[T], system: str, user: str, max_retries: int = 2
+) -> tuple[T | None, Usage, list[str]]:
     """Generic structured LLM call with provider fallback and 429 backoff. Never raises."""
     errors: list[str] = []
     providers = get_providers()
@@ -149,11 +181,12 @@ async def _complete(response_model, system: str, user: str, max_retries: int = 2
                     u = getattr(raw, "usage", None)
                     pt = getattr(u, "prompt_tokens", 0) or 0
                     ct = getattr(u, "completion_tokens", 0) or 0
-                    pin, pout = PRICE_PER_M.get(prov.name, (0.0, 0.0))
+                    details = getattr(u, "prompt_tokens_details", None)
+                    cached = getattr(details, "cached_tokens", 0) or 0
                     usage = Usage(
                         prompt_tokens=pt,
                         completion_tokens=ct,
-                        estimated_cost_usd=round((pt * pin + ct * pout) / 1_000_000, 6),
+                        estimated_cost_usd=_estimate_cost(prov, pt, ct, cached),
                     )
                     return data, usage, errors
                 except Exception as e:

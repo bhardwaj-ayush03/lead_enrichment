@@ -1,9 +1,14 @@
+from __future__ import annotations
+
 import asyncio
+
 from enricher.browser import BrowserSession
 from enricher.cleaner import clean
 from enricher.extractor import extract
 
-async def main():
+
+async def main() -> None:
+    """Try structured extraction on two Postman pages."""
     async with BrowserSession() as b:
         urls = ["https://postman.com", "https://www.postman.com/company/about-postman"]
         results = await asyncio.gather(*(b.fetch(u) for u in urls))
@@ -14,4 +19,6 @@ async def main():
     print("usage:", usage)
     print("errors:", errors)
 
-asyncio.run(main())
+
+if __name__ == "__main__":
+    asyncio.run(main())

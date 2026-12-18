@@ -12,7 +12,17 @@ EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 JUNK_EMAIL_PARTS = ("sentry", "wixpress", "example.com", "domain.com", "your@", "email@")
 JUNK_EMAIL_SUFFIX = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".css", ".js")
 
-NOISE_TAGS = ["script", "style", "svg", "noscript", "iframe", "template", "canvas", "video", "audio"]
+NOISE_TAGS = [
+    "script",
+    "style",
+    "svg",
+    "noscript",
+    "iframe",
+    "template",
+    "canvas",
+    "video",
+    "audio",
+]
 LAYOUT_TAGS = ["nav", "header", "footer", "aside", "form"]  # only removed in the fallback cleaner
 
 
@@ -29,10 +39,12 @@ class CleanedPage:
 
     @property
     def clean_chars(self) -> int:
+        """Count characters in the cleaned Markdown."""
         return len(self.markdown)
 
     @property
     def approx_tokens(self) -> int:
+        """Estimate token count from the cleaned text length."""
         return self.clean_chars // 4  # rough rule of thumb: ~4 chars per token
 
 
@@ -118,14 +130,17 @@ def clean(url: str, html: str, max_chars: int = 12_000) -> CleanedPage:
 
         _strip_noise(soup)
 
-        tf = trafilatura.extract(
-            str(soup),
-            output_format="markdown",
-            include_tables=True,
-            include_links=False,
-            include_images=False,
-            favor_recall=True,
-        ) or ""
+        tf = (
+            trafilatura.extract(
+                str(soup),
+                output_format="markdown",
+                include_tables=True,
+                include_links=False,
+                include_images=False,
+                favor_recall=True,
+            )
+            or ""
+        )
         fb = _fallback_text(BeautifulSoup(str(soup), "lxml"))
 
         # trafilatura is cleaner, but on marketing pages it often drops most of the content.

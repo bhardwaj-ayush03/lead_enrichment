@@ -1,8 +1,13 @@
+from __future__ import annotations
+
 import asyncio
+
 from enricher.browser import BrowserSession
 from enricher.discovery import discover
 
-async def main():
+
+async def main() -> None:
+    """Inspect discovered links and fetch results."""
     async with BrowserSession() as b:
         for domain in ["postman.com", "supabase.com", "vapi.ai"]:
             home = await b.fetch(f"https://{domain}")
@@ -12,4 +17,6 @@ async def main():
             for p in pages:
                 print("  ", p.status_code, p.url, "->", p.final_url, "|", p.ok)
 
-asyncio.run(main())
+
+if __name__ == "__main__":
+    asyncio.run(main())

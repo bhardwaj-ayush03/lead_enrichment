@@ -1,36 +1,70 @@
 from __future__ import annotations
 
-import re
 from urllib.parse import urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
 # keyword -> weight. Checked against the URL path and the link's visible text.
 POSITIVE = {
-    "about": 10, "team": 10, "leadership": 9, "company": 8, "contact": 8,
-    "people": 6, "founders": 9, "management": 7, "pricing": 5, "who-we-are": 8,
+    "about": 10,
+    "team": 10,
+    "leadership": 9,
+    "company": 8,
+    "contact": 8,
+    "people": 6,
+    "founders": 9,
+    "management": 7,
+    "pricing": 5,
+    "who-we-are": 8,
 }
 # pages that are large, noisy and rarely hold company/contact facts
 NEGATIVE = (
-    "blog", "docs", "documentation", "changelog", "legal", "privacy", "terms",
-    "login", "signin", "signup", "register", "cookie", "careers", "jobs",
-    "status", "support/", "community", "events", "customers", "case-stud",
-    "tag", "category", "search", "api", "download", "press-kit",
-    "solutions", "product", "press", "partners", "customer",
+    "blog",
+    "docs",
+    "documentation",
+    "changelog",
+    "legal",
+    "privacy",
+    "terms",
+    "login",
+    "signin",
+    "signup",
+    "register",
+    "cookie",
+    "careers",
+    "jobs",
+    "status",
+    "support/",
+    "community",
+    "events",
+    "customers",
+    "case-stud",
+    "tag",
+    "category",
+    "search",
+    "api",
+    "download",
+    "press-kit",
+    "solutions",
+    "product",
+    "press",
+    "partners",
+    "customer",
 )
 SKIP_EXT = (".pdf", ".png", ".jpg", ".jpeg", ".svg", ".gif", ".zip", ".xml", ".json", ".css", ".js")
 # tried directly when the homepage links don't reveal enough (menus built by JS, etc.)
 CATEGORIES = {
-    "about":   ("about", "company", "who-we-are", "our-story"),
-    "team":    ("team", "leadership", "founders", "people", "management"),
+    "about": ("about", "company", "who-we-are", "our-story"),
+    "team": ("team", "leadership", "founders", "people", "management"),
     "contact": ("contact", "sales"),
     "pricing": ("pricing",),
 }
 FALLBACKS = {
-    "about":   ("/about", "/about-us", "/company"),
-    "team":    ("/team", "/leadership"),
+    "about": ("/about", "/about-us", "/company"),
+    "team": ("/team", "/leadership"),
     "contact": ("/contact", "/contact-us"),
 }
+
 
 def _category(url: str) -> str | None:
     path = urlparse(url).path.lower()
@@ -38,6 +72,8 @@ def _category(url: str) -> str | None:
         if any(k in path for k in kws):
             return cat
     return None
+
+
 def _host(url: str) -> str:
     return urlparse(url).netloc.lower().removeprefix("www.")
 
