@@ -116,7 +116,9 @@ def _ground(
     data.team = [
         m
         for m in data.team
-        if brand in re.sub(r"[^a-z0-9]", "", m.employer.lower())  # model says they work here
+        if m.name.strip()
+        and m.name.strip().lower() in ctx
+        and brand in re.sub(r"[^a-z0-9]", "", m.employer.lower())  # model says they work here
         and (
             _on_leadership_page(m.name, pages)  # appears on an about/team page
             or EXEC_TITLE_RE.search(m.title or "")  # or is clearly a founder/C-level

@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import re
 from enum import StrEnum
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
+
+from .linkedin import linkedin_url
 
 
 class TeamMember(BaseModel):
@@ -24,9 +27,7 @@ class TeamMember(BaseModel):
     @classmethod
     def must_be_linkedin(cls, v: str | None) -> str | None:
         """Discard links without a LinkedIn profile path."""
-        if v and "linkedin.com/in/" not in v:
-            return None  # drop anything that isn't a real profile URL
-        return v
+        return linkedin_url(v) if v else None
 
 
 class LeadersExtraction(BaseModel):
@@ -58,9 +59,10 @@ class LLMExtraction(BaseModel):
     @classmethod
     def two_sentences(cls, v: str) -> str:
         """Check the overview length using terminal punctuation."""
-        # rough check: 2 sentences = 2 terminal punctuation marks (+/- 1 tolerated)
-        count = sum(v.count(c) for c in ".!?")
-        if not 1 <= count <= 3:
+        parts = re.split(r"(?<=[.!?])\s+", v.strip())
+        if len(parts) != 2 or any(
+            not re.search(r"\w", p) or not p.endswith((".", "!", "?")) for p in parts
+        ):
             raise ValueError("overview must be a concise 2-sentence summary")
         return v.strip()
 

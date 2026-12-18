@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from urllib.parse import urlparse
 
 import trafilatura
 from bs4 import BeautifulSoup, Comment
+
+from .linkedin import linkedin_url
 
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 # things that look like emails but aren't (retina image names, tracking, placeholders)
@@ -48,11 +49,6 @@ class CleanedPage:
         return self.clean_chars // 4  # rough rule of thumb: ~4 chars per token
 
 
-def _norm_linkedin(url: str) -> str:
-    p = urlparse(url.strip())
-    return f"https://www.linkedin.com{p.path.rstrip('/')}"
-
-
 def _valid_email(e: str) -> bool:
     e = e.lower()
     return not (e.endswith(JUNK_EMAIL_SUFFIX) or any(j in e for j in JUNK_EMAIL_PARTS))
@@ -70,10 +66,11 @@ def _extract_signals(soup: BeautifulSoup) -> tuple[list[str], list[str], list[st
             addr = href[7:].split("?")[0].strip().lower()
             if EMAIL_RE.fullmatch(addr) and _valid_email(addr):
                 emails.add(addr)
-        elif "linkedin.com/in/" in href:
-            people.add(_norm_linkedin(href))
-        elif "linkedin.com/company/" in href:
-            company.add(_norm_linkedin(href))
+        elif "linkedin.com/" in href.lower():
+            if profile := linkedin_url(href):
+                people.add(profile)
+            elif org := linkedin_url(href, "company"):
+                company.add(org)
 
     # visible text emails (scripts and styles removed from a copy so JSON blobs don't pollute)
     text_soup = BeautifulSoup(str(soup), "lxml")

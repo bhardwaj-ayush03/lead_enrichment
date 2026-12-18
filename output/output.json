@@ -1,0 +1,141 @@
+[
+  {
+    "domain": "postman.com",
+    "status": "ok",
+    "data": {
+      "overview": "Postman is an API platform for building and using APIs. It simplifies each step of the API lifecycle and streamlines collaboration so you can create better APIs\u2014faster.",
+      "icp": "Developers and engineering teams building, testing, and managing APIs.",
+      "contacts": [
+        "info@postman.com",
+        "info-jp@postman.com"
+      ],
+      "team": [
+        {
+          "name": "Abhinav Asthana",
+          "title": "CEO & Co\u2011founder",
+          "employer": "Postman",
+          "linkedin_url": "https://www.linkedin.com/in/abhinavasthana"
+        },
+        {
+          "name": "Ankit Sobti",
+          "title": "Co\u2011founder",
+          "employer": "Postman",
+          "linkedin_url": "https://www.linkedin.com/in/ankit-sobti"
+        },
+        {
+          "name": "Abhijit Kane",
+          "title": "Co\u2011founder",
+          "employer": "Postman",
+          "linkedin_url": "https://www.linkedin.com/in/abhijitkane"
+        }
+      ],
+      "confidence": 0.92
+    },
+    "pages_visited": [
+      "https://www.postman.com/",
+      "https://www.postman.com/company/about-postman/",
+      "https://www.postman.com/pricing/",
+      "https://www.postman.com/company/contact-us/"
+    ],
+    "errors": [],
+    "usage": {
+      "prompt_tokens": 4438,
+      "completion_tokens": 579,
+      "estimated_cost_usd": 0.001876
+    }
+  },
+  {
+    "domain": "supabase.com",
+    "status": "ok",
+    "data": {
+      "overview": "Supabase provides an open\u2011source platform that offers a full Postgres database with built\u2011in authentication, realtime, storage, edge functions, and vector embeddings. It enables developers to quickly build production\u2011grade web, mobile, and server applications without managing infrastructure.",
+      "icp": "Developers building web, mobile, or server applications who need a complete Postgres backend with authentication, realtime, storage, and serverless functions.",
+      "contacts": [
+        "abuse@supabase.com",
+        "help-events@supabase.com",
+        "legal@supabase.com",
+        "privacy@supabase.com",
+        "security@supabase.com"
+      ],
+      "team": [
+        {
+          "name": "Paul Copplestone",
+          "title": "CEO",
+          "employer": "Supabase",
+          "linkedin_url": "https://www.linkedin.com/in/paulcopplestone"
+        },
+        {
+          "name": "Ant Wilson",
+          "title": "CTO",
+          "employer": "Supabase",
+          "linkedin_url": "https://www.linkedin.com/in/ant-wilson-46179937"
+        },
+        {
+          "name": "Rory Wilding",
+          "title": "COO",
+          "employer": "Supabase",
+          "linkedin_url": "https://www.linkedin.com/in/rory-wilding-00297a45"
+        }
+      ],
+      "confidence": 0.86
+    },
+    "pages_visited": [
+      "https://supabase.com/",
+      "https://supabase.com/contact-us",
+      "https://supabase.com/company",
+      "https://supabase.com/pricing"
+    ],
+    "errors": [
+      "https://supabase.com/team: HTTP 404"
+    ],
+    "usage": {
+      "prompt_tokens": 7514,
+      "completion_tokens": 1232,
+      "estimated_cost_usd": 0.003354
+    }
+  },
+  {
+    "domain": "vapi.ai",
+    "status": "partial",
+    "data": {
+      "overview": "Vapi provides a platform for building, testing, and deploying advanced voice AI agents, handling infrastructure, orchestration, monitoring, and enterprise\u2011grade configurability. It offers enterprise\u2011ready capabilities such as SLA guarantees, dedicated deployment support, compliance certifications, and scalable infrastructure for millions of calls.",
+      "icp": "Developers and product teams building conversational voice AI agents for enterprise applications.",
+      "contacts": [],
+      "team": [
+        {
+          "name": "Jordan Dearsley",
+          "title": "Founder & CEO",
+          "employer": "Vapi",
+          "linkedin_url": "https://www.linkedin.com/in/jordandearsley"
+        },
+        {
+          "name": "Nikhil Gupta",
+          "title": "Founder & CTO",
+          "employer": "Vapi",
+          "linkedin_url": null
+        },
+        {
+          "name": "Jayson Noland",
+          "title": "Chief Financial Officer",
+          "employer": "Vapi",
+          "linkedin_url": "https://www.linkedin.com/in/jayson-noland-783736"
+        }
+      ],
+      "confidence": 0.76
+    },
+    "pages_visited": [
+      "https://vapi.ai/",
+      "https://vapi.ai/pricing",
+      "https://vapi.ai/sales"
+    ],
+    "errors": [
+      "https://vapi.ai/about: HTTP 404",
+      "https://vapi.ai/team: HTTP 404"
+    ],
+    "usage": {
+      "prompt_tokens": 5463,
+      "completion_tokens": 914,
+      "estimated_cost_usd": 0.002452
+    }
+  }
+]

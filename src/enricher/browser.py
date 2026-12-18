@@ -103,8 +103,9 @@ class BrowserSession:
 
     async def _fetch_once(self, url: str) -> FetchResult:
         assert self._ctx is not None, "use 'async with BrowserSession()'"
-        page = await self._ctx.new_page()
+        page = None
         try:
+            page = await self._ctx.new_page()
             response = await page.goto(url, wait_until="domcontentloaded", timeout=self.timeout_ms)
             status = response.status if response else None
 
@@ -138,7 +139,11 @@ class BrowserSession:
         except Exception as e:  # last-resort guard so one page can't crash the run
             return FetchResult(url=url, error=f"unexpected: {type(e).__name__}: {e}")
         finally:
-            await page.close()
+            if page is not None:
+                try:
+                    await page.close()
+                except Exception as exc:
+                    log.warning("Could not close page for %s: %s", url, exc)
 
     @staticmethod
     def _looks_blocked(status: int | None, title: str, html: str) -> bool:

@@ -10,6 +10,7 @@ from dotenv import load_dotenv
 from tavily import AsyncTavilyClient
 
 from .extractor import EXEC_TITLE_RE, _complete
+from .linkedin import linkedin_url
 from .schema import LeadersExtraction, TeamMember, Usage
 
 load_dotenv()
@@ -96,9 +97,10 @@ async def _linkedin_for(client: AsyncTavilyClient, member: TeamMember, brand: st
         search_depth="basic",
     )
     for r in resp.get("results", []):
-        path = urlparse(r["url"]).path
-        if "/in/" not in path:
+        profile = linkedin_url(r["url"])
+        if not profile:
             continue
+        path = urlparse(profile).path
         slug = re.sub(r"[^a-z]", "", _ascii(path.split("/in/")[-1]))
         text = _ascii(f"{r.get('title', '')} {r.get('content', '')}")
         if (
