@@ -37,23 +37,9 @@ For pip environments, install with `python -m pip install -r requirements.txt`, 
 
 Each batch shares one Chromium session. Each domain follows this graph with its own pages, usage and errors. A missing subpage is recorded while the remaining pages continue through extraction.
 
-```mermaid
-flowchart TD
-    start([Start]) --> fetch_home[Fetch homepage]
-    fetch_home -->|Homepage available| discover_and_fetch[Discover and fetch subpages]
-    fetch_home -->|Homepage failed| finalize[Finalize domain result]
-    discover_and_fetch -->|Fetch step completed| clean_pages[Clean collected pages]
-    discover_and_fetch -->|Step failed| finalize
-    clean_pages -->|Cleaning completed| extract[Extract company data]
-    clean_pages -->|Step failed| finalize
-    extract -->|Extraction failed or search disabled| finalize
-    extract -->|Search enabled and team empty| search_leaders[Search for leaders]
-    extract -->|Search enabled and team present| find_linkedin[Look up missing LinkedIn profiles]
-    search_leaders -->|Team found| find_linkedin
-    search_leaders -->|No team found or search failed| finalize
-    find_linkedin --> finalize
-    finalize --> finish([End])
-```
+![Workflow from homepage discovery through extraction, optional leadership and profile searches, and finalization](docs/workflow.svg)
+
+When search is enabled, an empty team triggers leadership search. An existing team proceeds directly to profile lookup.
 
 1. **Browse.** Playwright renders JavaScript with at most three active pages. It skips media, images and fonts. A 20-second navigation timeout and two retries with backoff bound transient navigation failures. A 404, detected challenge or permanent DNS failure ends that fetch.
 2. **Choose pages.** Rank same-host links by category and depth. Guess missing about, team and contact paths. Optional LLM navigation selects indices from up to 60 candidate URLs. Invalid indices are ignored and keyword choices fill remaining slots. Deduplicate redirects before extraction.
