@@ -66,7 +66,7 @@ async def process_domain(domain: str, session: BrowserSession, max_pages: int = 
 
         data.confidence = blend_confidence(data, len(fetched), attempted)
         result.data = data
-        thin = len(fetched) < 2 or (not data.contacts and not data.team)
+        thin = len(fetched) < 2 or not data.contacts or not data.team
         result.status = Status.PARTIAL if thin else Status.OK
     except Exception as e:  # last-resort guard: one domain must never crash the run
         result.errors.append(f"unexpected: {type(e).__name__}: {e}")
