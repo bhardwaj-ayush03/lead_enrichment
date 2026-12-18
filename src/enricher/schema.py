@@ -28,7 +28,11 @@ class TeamMember(BaseModel):
             return None  # drop anything that isn't a real profile URL
         return v
 
-
+class LeadersExtraction(BaseModel):
+    team: list[TeamMember] = Field(
+        default_factory=list,
+        description="Founders and C-level executives of the company named in the snippets",
+    )
 class LLMExtraction(BaseModel):
     """What the LLM is asked to produce. Kept separate from the final result
     so the model never has to fill in fields that code computes (status, cost)."""

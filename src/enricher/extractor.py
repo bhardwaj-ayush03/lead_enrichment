@@ -11,6 +11,7 @@ from openai import AsyncOpenAI
 
 from .cleaner import CleanedPage
 from .schema import LLMExtraction, Usage
+import asyncio
 
 load_dotenv()
 log = logging.getLogger(__name__)
@@ -110,48 +111,72 @@ def _ground(
             m.linkedin_url = None
     return data
 
-async def extract(
-    domain: str, pages: list[CleanedPage], max_retries: int = 2
-) -> tuple[LLMExtraction | None, Usage, list[str]]:
-    """Try each provider in order. Never raises; returns (data, usage, errors)."""
+_LLM_LOCK = asyncio.Semaphore(1)  # serialize LLM calls to stay under tokens-per-minute limits
+
+
+def _retry_after(msg: str, default: float = 20.0) -> float:
+    m = re.search(r"try again in (?:(\d+)m)?(\d+(?:\.\d+)?)s", msg)
+    if not m:
+        return default
+    return min(float(m.group(1) or 0) * 60 + float(m.group(2)) + 1, 60.0)
+
+
+async def _complete(response_model, system: str, user: str, max_retries: int = 2):
+    """Generic structured LLM call with provider fallback and 429 backoff. Never raises."""
     errors: list[str] = []
     providers = get_providers()
     if not providers:
         return None, Usage(), ["no LLM API keys configured"]
+
+    async with _LLM_LOCK:
+        for prov in providers:
+            client = instructor.from_openai(
+                AsyncOpenAI(base_url=prov.base_url, api_key=prov.api_key),
+                mode=instructor.Mode.JSON,
+            )
+            for attempt in range(3):
+                try:
+                    data, raw = await client.chat.completions.create_with_completion(
+                        model=prov.model,
+                        response_model=response_model,
+                        max_retries=max_retries,
+                        temperature=0,
+                        messages=[
+                            {"role": "system", "content": system},
+                            {"role": "user", "content": user},
+                        ],
+                    )
+                    u = getattr(raw, "usage", None)
+                    pt = getattr(u, "prompt_tokens", 0) or 0
+                    ct = getattr(u, "completion_tokens", 0) or 0
+                    pin, pout = PRICE_PER_M.get(prov.name, (0.0, 0.0))
+                    usage = Usage(
+                        prompt_tokens=pt,
+                        completion_tokens=ct,
+                        estimated_cost_usd=round((pt * pin + ct * pout) / 1_000_000, 6),
+                    )
+                    return data, usage, errors
+                except Exception as e:
+                    msg = str(e)
+                    if ("429" in msg or "rate limit" in msg.lower()) and attempt < 2:
+                        wait = _retry_after(msg)
+                        log.warning("%s rate limited, waiting %.0fs", prov.name, wait)
+                        await asyncio.sleep(wait)
+                        continue
+                    errors.append(f"{prov.name}: {type(e).__name__}: {msg[:160]}")
+                    break  # give up on this provider, try the next
+    return None, Usage(), errors
+
+
+async def extract(
+    domain: str, pages: list[CleanedPage]
+) -> tuple[LLMExtraction | None, Usage, list[str]]:
+    """Extract company intelligence from cleaned pages. Never raises."""
     if not pages:
         return None, Usage(), ["no pages to extract from"]
-
     context = build_context(domain, pages)
     known_people = {u for p in pages for u in p.linkedin_people}
-
-    for prov in providers:
-        client = instructor.from_openai(
-            AsyncOpenAI(base_url=prov.base_url, api_key=prov.api_key),
-            mode=instructor.Mode.JSON,  # JSON mode works across Groq and OpenRouter models
-        )
-        try:
-            data, raw = await client.chat.completions.create_with_completion(
-                model=prov.model,
-                response_model=LLMExtraction,
-                max_retries=max_retries,  # re-asks the model with the validation error
-                temperature=0,
-                messages=[
-                    {"role": "system", "content": SYSTEM_PROMPT},
-                    {"role": "user", "content": context},
-                ],
-            )
-            u = getattr(raw, "usage", None)
-            pt = getattr(u, "prompt_tokens", 0) or 0
-            ct = getattr(u, "completion_tokens", 0) or 0
-            pin, pout = PRICE_PER_M.get(prov.name, (0.0, 0.0))
-            usage = Usage(
-                prompt_tokens=pt,
-                completion_tokens=ct,
-                estimated_cost_usd=round((pt * pin + ct * pout) / 1_000_000, 6),
-            )
-            return _ground(data, context, known_people, domain, pages), usage, errors
-        except Exception as e:  # rate limit, bad JSON after retries, network, etc.
-            errors.append(f"{prov.name}: {type(e).__name__}: {str(e)[:160]}")
-            log.warning("extraction failed on %s, trying next provider", prov.name)
-
-    return None, Usage(), errors
+    data, usage, errors = await _complete(LLMExtraction, SYSTEM_PROMPT, context)
+    if data is None:
+        return None, usage, errors
+    return _ground(data, context, known_people, domain, pages), usage, errors
