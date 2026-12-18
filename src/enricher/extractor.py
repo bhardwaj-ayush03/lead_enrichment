@@ -1,5 +1,5 @@
 from __future__ import annotations
-
+import re
 import logging
 import os
 from dataclasses import dataclass
@@ -17,6 +17,16 @@ log = logging.getLogger(__name__)
 
 # USD per 1M tokens (input, output). Approximate, verify against the provider's pricing page.
 PRICE_PER_M = {"groq": (0.59, 0.79), "openrouter": (0.0, 0.0)}  # openrouter: free-tier model
+LEADERSHIP_PATHS = ("about", "team", "company", "leadership", "founders", "people", "management")
+EXEC_TITLE_RE = re.compile(r"\b(co-?founder|founder|ceo|cto|coo|cfo|chief|president)\b", re.I)
+
+
+def _on_leadership_page(name: str, pages: list[CleanedPage]) -> bool:
+    n = name.lower()
+    return any(
+        n in p.markdown.lower() and any(k in urlparse(p.url).path.lower() for k in LEADERSHIP_PATHS)
+        for p in pages
+    )
 
 SYSTEM_PROMPT = """You extract structured company intelligence from website content.
 Rules:
@@ -25,7 +35,8 @@ Rules:
 - overview: exactly 2 sentences on what the company does.
 - icp: who the product is built for, e.g. "Developers building backend applications".
 - contacts: only email addresses that appear in the content.
-- team: only people explicitly named with a role. Include linkedin_url only if it appears in the provided LinkedIn list and clearly belongs to that person (match by name in the URL).
+- team: only people who WORK AT this company (founders, executives, VPs, heads of departments), explicitly named with a role. Do NOT include customers or people quoted in testimonials or case studies, investors, advisors, press interviewees, or blog authors. If unsure whether someone works at the company, leave them out. Include linkedin_url only if it appears in the provided LinkedIn list and clearly belongs to that person (match by name in the URL).
+- For every team member, set employer to the company they work for according to the content (for a testimonial, that is the customer's company, e.g. "Ring").
 - confidence: 0.0 to 1.0. Lower it when pages are missing, content is thin, or team/contacts were not found."""
 
 
@@ -76,17 +87,28 @@ def build_context(domain: str, pages: list[CleanedPage], max_chars: int = 28_000
 def _li_key(url: str) -> str:
     return urlparse(url).path.rstrip("/").lower()
 
-
-def _ground(data: LLMExtraction, context: str, known_people: set[str]) -> LLMExtraction:
-    """Drop anything the model produced that isn't actually in the source content."""
+def _ground(
+    data: LLMExtraction, context: str, known_people: set[str], domain: str, pages: list[CleanedPage]
+) -> LLMExtraction:
+    """Drop anything the model produced that isn't actually supported by the source pages."""
     ctx = context.lower()
     data.contacts = [e for e in data.contacts if str(e).lower() in ctx]
+
+    brand = re.sub(r"[^a-z0-9]", "", domain.split(".")[0].lower())
+    data.team = [
+        m for m in data.team
+        if brand in re.sub(r"[^a-z0-9]", "", m.employer.lower())          # model says they work here
+        and (
+            _on_leadership_page(m.name, pages)                            # appears on an about/team page
+            or EXEC_TITLE_RE.search(m.title or "")                        # or is clearly a founder/C-level
+        )
+    ]
+
     known = {_li_key(u) for u in known_people}
     for m in data.team:
         if m.linkedin_url and _li_key(m.linkedin_url) not in known:
             m.linkedin_url = None
     return data
-
 
 async def extract(
     domain: str, pages: list[CleanedPage], max_retries: int = 2
@@ -127,7 +149,7 @@ async def extract(
                 completion_tokens=ct,
                 estimated_cost_usd=round((pt * pin + ct * pout) / 1_000_000, 6),
             )
-            return _ground(data, context, known_people), usage, errors
+            return _ground(data, context, known_people, domain, pages), usage, errors
         except Exception as e:  # rate limit, bad JSON after retries, network, etc.
             errors.append(f"{prov.name}: {type(e).__name__}: {str(e)[:160]}")
             log.warning("extraction failed on %s, trying next provider", prov.name)

@@ -9,6 +9,13 @@ from pydantic import BaseModel, EmailStr, Field, HttpUrl, field_validator
 class TeamMember(BaseModel):
     name: str = Field(description="Full name of the person")
     title: Optional[str] = Field(default=None, description="Role or title, e.g. 'CEO'")
+    employer: str = Field(
+        description=(
+            "The company this person works for, according to the content. "
+            "For a customer quote or case study, give the customer's company, "
+            "not the company being analyzed."
+        )
+    )
     linkedin_url: Optional[str] = Field(
         default=None,
         description="LinkedIn profile URL, only if present in the provided content",
