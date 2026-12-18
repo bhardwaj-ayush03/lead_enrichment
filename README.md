@@ -35,42 +35,24 @@ For pip environments, install with `python -m pip install -r requirements.txt`, 
 
 ## How a domain moves through the graph
 
-Each batch shares one Chromium session. LangGraph passes the browser through runtime context and keeps independent state for each domain. In the first three decisions, True means processing stopped. After leadership search, True means a team was found and profile lookup can run.
+Each batch shares one Chromium session. Each domain follows this graph with its own pages, usage and errors. A missing subpage is recorded while the remaining pages continue through extraction.
 
 ```mermaid
----
-config:
-  flowchart:
-    curve: linear
----
-graph TD;
-	__start__([<p>__start__</p>]):::first
-	fetch_home(fetch_home)
-	discover_and_fetch(discover_and_fetch)
-	clean_pages(clean_pages)
-	extract(extract)
-	search_leaders(search_leaders)
-	find_linkedin(find_linkedin)
-	finalize(finalize)
-	__end__([<p>__end__</p>]):::last
-	__start__ --> fetch_home;
-	clean_pages -. &nbsp;False&nbsp; .-> extract;
-	clean_pages -. &nbsp;True&nbsp; .-> finalize;
-	discover_and_fetch -. &nbsp;False&nbsp; .-> clean_pages;
-	discover_and_fetch -. &nbsp;True&nbsp; .-> finalize;
-	extract -.-> finalize;
-	extract -.-> find_linkedin;
-	extract -.-> search_leaders;
-	fetch_home -. &nbsp;False&nbsp; .-> discover_and_fetch;
-	fetch_home -. &nbsp;True&nbsp; .-> finalize;
-	find_linkedin --> finalize;
-	search_leaders -. &nbsp;False&nbsp; .-> finalize;
-	search_leaders -. &nbsp;True&nbsp; .-> find_linkedin;
-	finalize --> __end__;
-	classDef default fill:#f2f0ff,line-height:1.2
-	classDef first fill-opacity:0
-	classDef last fill:#bfb6fc
-
+flowchart TD
+    start([Start]) --> fetch_home[Fetch homepage]
+    fetch_home -->|Homepage available| discover_and_fetch[Discover and fetch subpages]
+    fetch_home -->|Homepage failed| finalize[Finalize domain result]
+    discover_and_fetch -->|Fetch step completed| clean_pages[Clean collected pages]
+    discover_and_fetch -->|Step failed| finalize
+    clean_pages -->|Cleaning completed| extract[Extract company data]
+    clean_pages -->|Step failed| finalize
+    extract -->|Extraction failed or search disabled| finalize
+    extract -->|Search enabled and team empty| search_leaders[Search for leaders]
+    extract -->|Search enabled and team present| find_linkedin[Look up missing LinkedIn profiles]
+    search_leaders -->|Team found| find_linkedin
+    search_leaders -->|No team found or search failed| finalize
+    find_linkedin --> finalize
+    finalize --> finish([End])
 ```
 
 1. **Browse.** Playwright renders JavaScript with at most three active pages. It skips media, images and fonts. A 20-second navigation timeout and two retries with backoff bound transient navigation failures. A 404, detected challenge or permanent DNS failure ends that fetch.
