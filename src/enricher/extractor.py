@@ -19,7 +19,7 @@ load_dotenv()
 log = logging.getLogger(__name__)
 
 DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
-DEFAULT_OPENROUTER_MODEL = "google/gemma-4-31b-it:free"
+DEFAULT_NVIDIA_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b"
 
 # USD per million tokens (input, cached input, output).
 # https://console.groq.com/docs/model/openai/gpt-oss-120b
@@ -68,13 +68,13 @@ def get_providers() -> list[Provider]:
                 os.getenv("GROQ_MODEL") or DEFAULT_GROQ_MODEL,
             )
         )
-    if key := os.getenv("OPENROUTER_API_KEY"):
+    if key := os.getenv("NVIDIA_API_KEY"):
         providers.append(
             Provider(
-                "openrouter",
-                "https://openrouter.ai/api/v1",
+                "nvidia",
+                "https://integrate.api.nvidia.com/v1",
                 key,
-                os.getenv("OPENROUTER_MODEL") or DEFAULT_OPENROUTER_MODEL,
+                os.getenv("NVIDIA_MODEL") or DEFAULT_NVIDIA_MODEL,
             )
         )
     return providers
@@ -143,7 +143,7 @@ def _retry_after(msg: str, default: float = 20.0) -> float:
 
 
 def _estimate_cost(provider: Provider, prompt: int, completion: int, cached: int) -> float:
-    if provider.name == "openrouter" and provider.model.endswith(":free"):
+    if provider.name == "nvidia" and provider.model == DEFAULT_NVIDIA_MODEL:
         return 0.0
     rates = PRICE_PER_M.get((provider.name, provider.model))
     if rates is None:
@@ -166,7 +166,7 @@ async def _complete[T: BaseModel](
         for prov in providers:
             client = instructor.from_openai(
                 AsyncOpenAI(base_url=prov.base_url, api_key=prov.api_key),
-                mode=instructor.Mode.JSON,
+                mode=instructor.Mode.MD_JSON if prov.name == "nvidia" else instructor.Mode.JSON,
             )
             for attempt in range(3):
                 try:

@@ -7,7 +7,7 @@ from enricher.schema import LLMExtraction
 
 async def test_fallback(monkeypatch, data):
     monkeypatch.setenv("GROQ_API_KEY", "fake")
-    monkeypatch.setenv("OPENROUTER_API_KEY", "fake")
+    monkeypatch.setenv("NVIDIA_API_KEY", "fake")
     clients = [MagicMock(), MagicMock()]
     clients[0].chat.completions.create_with_completion = AsyncMock(
         side_effect=RuntimeError("429 try again in 2s")

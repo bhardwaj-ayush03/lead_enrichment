@@ -17,10 +17,10 @@ Fill in at least one LLM key in the local `.env`. Leave unused settings empty. K
 | Setting | Purpose |
 | --- | --- |
 | GROQ_API_KEY | Primary structured extraction |
-| OPENROUTER_API_KEY | Fallback, or the sole provider if Groq is absent |
+| NVIDIA_API_KEY | Fallback, or the sole provider if Groq is absent |
 | TAVILY_API_KEY | Optional leadership and LinkedIn search |
 | GROQ_MODEL | Defaults to `openai/gpt-oss-120b` |
-| OPENROUTER_MODEL | Defaults to `google/gemma-4-31b-it:free` |
+| NVIDIA_MODEL | Defaults to `nvidia/nemotron-3.5-lightning-30b-a3b` |
 
 ```sh
 # Postman, Supabase and Vapi. Overwrites output/output.json.
@@ -60,7 +60,7 @@ A successful extraction has `data.overview`, `icp`, `contacts`, `team` and `conf
 
 ## Costs and limitations
 
-[Groq GPT-OSS 120B](https://console.groq.com/docs/model/openai/gpt-oss-120b) estimates use $0.33 per million input tokens, $0.17 for cached input and $0.71 for output. Usage sums reported successful completions, including optional navigation and leader extraction. Free OpenRouter models count as zero. Unknown rates log a warning and record zero. Failed attempts and Tavily fees may be missing. Treat totals as estimates.
+[Groq GPT-OSS 120B](https://console.groq.com/docs/model/openai/gpt-oss-120b) estimates use $0.33 per million input tokens, $0.17 for cached input and $0.71 for output. Usage sums reported successful completions, including optional navigation and leader extraction. The default NVIDIA hosted prototype model records zero estimated cost. Unknown rates log a warning and record zero. Failed attempts and Tavily fees may be missing. Treat totals as estimates.
 
 Use trusted public domains only. Sites change, block automation or omit staff details. Name matching cannot establish identity, and sentence splitting can misread abbreviations. Free endpoints may throttle or disappear. Review results before outreach. Browser startup and file permission errors affect the entire command.
 

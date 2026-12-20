@@ -7,7 +7,7 @@ from enricher.schema import LLMExtraction
 def offline(monkeypatch):
     for key in (
         "GROQ_API_KEY",
-        "OPENROUTER_API_KEY",
+        "NVIDIA_API_KEY",
         "TAVILY_API_KEY",
         "LANGSMITH_TRACING",
         "LANGCHAIN_TRACING_V2",
